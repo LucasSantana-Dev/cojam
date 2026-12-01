@@ -36,6 +36,9 @@ overrides:
   # undici <8.12.2: DoS, cache poisoning and TLS validation bypass. Reached via
   # @testing-library/jest-dom (test-time only). Stays on 8.x.
   undici@>=8.0.0 <8.12.2: '>=8.12.2 <9'
+  # cross-spawn 7.0.x: command injection on Windows when spawning batch files
+  # (critical). Reached via eslint, lint-time only. Stays on the 7.x line.
+  cross-spawn@>=7.0.0 <7.1.0: '>=7.1.0 <8'
 auditConfig:
   ignoreGhsas:
     # braces <=3.0.3 stack exhaustion (GHSA-vfj7-8cjw-p6xm). No patched version
