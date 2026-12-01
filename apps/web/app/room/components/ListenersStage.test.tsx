@@ -11,6 +11,13 @@ vi.mock('@/lib/realtime', async (orig) => ({
   kickMember: vi.fn().mockResolvedValue(undefined),
 }));
 
+// Every test starts from the store's initial state, so none passes on state
+// (connected, clientId, members) left behind by an earlier test (#535).
+const initialStore = useStore.getState();
+beforeEach(() => {
+  useStore.setState(initialStore, true);
+});
+
 const m = (clientId: string, name: string, platform?: Member['platform']): Member => ({
   clientId,
   name,
