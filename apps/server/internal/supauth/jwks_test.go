@@ -248,6 +248,18 @@ func TestValidator_EmptyJWKSKeepPreviousKeys(t *testing.T) {
 	}
 }
 
+// The ES256 tests inject jwksURL by hand, so this is the only check on the
+// endpoint and issuer derived from the real Supabase URL (#535).
+func TestNewValidator_DerivesJWKSAndIssuerFromHTTPSURL(t *testing.T) {
+	v := NewValidator("https://abc.supabase.co/", nil)
+	if v.jwksURL != "https://abc.supabase.co/auth/v1/.well-known/jwks.json" {
+		t.Fatalf("jwksURL = %q", v.jwksURL)
+	}
+	if v.issuer != "https://abc.supabase.co/auth/v1" {
+		t.Fatalf("issuer = %q", v.issuer)
+	}
+}
+
 func TestValidator_NonHTTPSURLRejected(t *testing.T) {
 	v := NewValidator("http://example.supabase.co", nil)
 	if v.jwksURL != "" {

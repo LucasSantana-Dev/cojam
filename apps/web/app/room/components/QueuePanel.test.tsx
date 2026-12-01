@@ -25,6 +25,13 @@ vi.mock('@/lib/realtime', async (importOriginal) => ({
   queueClear: rpcMocks.queueClear,
 }));
 
+// Every test starts from the store's initial state, so none passes on state
+// (connected, clientId, members) left behind by an earlier test (#535).
+const initialStore = useStore.getState();
+beforeEach(() => {
+  useStore.setState(initialStore, true);
+});
+
 // The F4 flag resolves through useRuntimeFeatures: the /env.js runtime
 // features map merged over the build-time defaults. Tests inject
 // window.__COJAM_ENV__ directly (a stable object per case, as
@@ -420,6 +427,7 @@ describe('QueuePanel Tocadas (history)', () => {
   const seed = (history?: RoomState['history']) =>
     useStore.setState({
       state: { ...roomState([playing, upcoming]), nowPlayingId: 't3', history },
+      connected: true,
     });
   const hist = (id: string, title: string, playedAt?: number) => ({
     id,
@@ -514,6 +522,7 @@ describe('QueuePanel Tocadas a11y and clock', () => {
         nowPlayingId: 't3',
         history: [{ id: 'h1', title: 'Played', artist: 'X', addedBy: 'Bia', playedAt: Date.now(), sources: {} }],
       },
+      connected: true,
     });
 
   afterEach(() => vi.useRealTimers());

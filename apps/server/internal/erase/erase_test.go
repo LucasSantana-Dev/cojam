@@ -95,9 +95,10 @@ func TestScrubRoom_NameOnlyNeedsThePersonInTheRoom(t *testing.T) {
 		RoomID:  "room-b",
 		Version: 3,
 		Queue:   []queue.TrackRef{{ID: "t1", AddedBy: "Ana"}},
+		History: []queue.HistoryEntry{{ID: "h1", AddedBy: "Ana"}},
 	}
 	ch := ScrubRoom(s, Request{Sub: person, Name: "Ana"})
-	if ch.Changed() || s.Queue[0].AddedBy != "Ana" || s.Version != 3 {
+	if ch.Changed() || s.Queue[0].AddedBy != "Ana" || s.History[0].AddedBy != "Ana" || s.Version != 3 {
 		t.Fatalf("room without the person must be untouched: %+v %+v", ch, s)
 	}
 }
