@@ -3,6 +3,7 @@ package connauth
 import (
 	"encoding/base64"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -282,6 +283,28 @@ func TestValidateForRefreshRejectsExpiredBeyondGrace(t *testing.T) {
 	if _, err := ValidateForRefresh(secret, token, 24*time.Hour); err == nil {
 		t.Error("Expected error for token expired beyond grace, got nil")
 	}
+}
+
+// The grace limit is inclusive. Only a fake clock can land exactly on it: the
+// synctest clock starts on a whole second, so exp truncation loses nothing.
+func TestRefreshGraceIsInclusive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		key := []byte("k")
+		tok, err := Mint(key, "user-abc", 0)
+		if err != nil {
+			t.Fatalf("Mint failed: %v", err)
+		}
+
+		time.Sleep(RefreshGrace)
+		if _, err := ValidateForRefresh(key, tok, RefreshGrace); err != nil {
+			t.Fatalf("expired exactly the grace ago must be accepted: %v", err)
+		}
+
+		time.Sleep(time.Second)
+		if _, err := ValidateForRefresh(key, tok, RefreshGrace); err == nil {
+			t.Fatal("expired one second beyond the grace must be rejected")
+		}
+	})
 }
 
 func TestValidateForRefreshRejectsWrongSecret(t *testing.T) {

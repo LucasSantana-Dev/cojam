@@ -10,9 +10,12 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/LucasSantana-Dev/cojam/server/internal/httpx"
 )
 
 // jwksStub serves a JWKS document for a generated P-256 key and counts fetches.
@@ -215,6 +218,45 @@ func TestValidator_RefetchCooldownLimitsFetches(t *testing.T) {
 	if stub.hits.Load() != 1 {
 		t.Errorf("jwks fetches = %d, want 1 (cooldown suppresses the rest)", stub.hits.Load())
 	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Exact cooldown timing needs the synctest clock, which real sockets would
+// stall, so the stub's handler is served in memory.
+func TestValidator_RefetchAtCooldown(t *testing.T) {
+	stub := newJWKSStub(t)
+	v := newStubValidator(stub, nil)
+
+	prev := httpx.Client
+	t.Cleanup(func() { httpx.Client = prev })
+	httpx.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		stub.server.Config.Handler.ServeHTTP(rec, r)
+		return rec.Result(), nil
+	})}
+
+	synctest.Test(t, func(t *testing.T) {
+		v.lastFetch = time.Now()
+
+		time.Sleep(refetchCooldown - time.Nanosecond)
+		if err := v.refetchJWKS(); err != nil {
+			t.Fatalf("refetch inside the cooldown: %v", err)
+		}
+		if got := stub.hits.Load(); got != 0 {
+			t.Fatalf("jwks fetches just before the cooldown ends = %d, want 0", got)
+		}
+
+		time.Sleep(time.Nanosecond)
+		if err := v.refetchJWKS(); err != nil {
+			t.Fatalf("refetch at the cooldown: %v", err)
+		}
+		if got := stub.hits.Load(); got != 1 {
+			t.Fatalf("jwks fetches at exactly the cooldown = %d, want 1", got)
+		}
+	})
 }
 
 func TestValidator_EmptyJWKSKeepPreviousKeys(t *testing.T) {
