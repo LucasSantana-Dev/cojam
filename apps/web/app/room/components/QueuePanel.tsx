@@ -17,6 +17,7 @@ import {
   ChevronDownIcon,
 } from '@/app/components/icons';
 import { memberLabel } from '@/lib/nameSuffix';
+import { usePlayerBottom } from '@/lib/usePlayerBottom';
 import { useDialogFocus } from './useDialogFocus';
 
 // queueArtwork resolves the row thumb: the stored artwork URL first (search
@@ -46,6 +47,7 @@ export function playedAgo(playedAt: number | undefined, now: number): string {
 function ClearQueueDialog({ count, busy, onCancel, onConfirm }: { count: number; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useDialogFocus(true, onCancel, ref);
+  usePlayerBottom(true);
   return (
     <div className="r4-ls__scrim">
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="r4-clearq-h" className="r4-ls__dialog">

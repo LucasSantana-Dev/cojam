@@ -66,6 +66,8 @@ const pad = (id: number) => String(id).padStart(2, '0');
 export const portraitSrc = (id: number) => `/palco/characters/${pad(id)}-portrait.png`;
 export const frontSrc = (id: number) => `/palco/characters/${pad(id)}-front.png`;
 export const backSrc = (id: number) => `/palco/characters/${pad(id)}-back.png`;
+export const upFrontSrc = (id: number) => `/palco/characters/${pad(id)}-up-front.png`;
+export const danceFrontSrc = (id: number) => `/palco/characters/${pad(id)}-dance-front.png`;
 
 // --- This person's own choice: global across rooms, kept in localStorage. ---
 let current: number | null | undefined; // undefined = not read yet

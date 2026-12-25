@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from '@/lib/realtime';
 import { MINIMUM_AGE, affirmAge, hasAffirmedAge } from '@/lib/ageGate';
 import { useReportDialog } from '@/app/components/useReportDialog';
+import { usePlayerBottom } from '@/lib/usePlayerBottom';
 import { Stage } from './Stage';
 import { canCaptureScreen, useScreenShare } from './useScreenShare';
 import { FloatPortal, useFloatWindow } from './ScreenShareFloat';
@@ -477,6 +478,7 @@ export function ScreenSharePanelView({
     };
   }, [watching, theater, share.remoteStream]);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  usePlayerBottom(confirmOpen);
 
   useEffect(() => {
     const el = dialogRef.current;

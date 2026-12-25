@@ -1,33 +1,30 @@
 'use client';
 
-// "Ouvindo agora": the listener row of the room (#325, round 4). Big initials
-// avatars (guests have no photos), each with its coloured service badge (the one
-// place a brand colour is allowed), the name and the service under it.
-// Violet sound-wave arcs above every avatar and a small wave glyph between
-// neighbours breathe on the shared beat clock (lib/beatClock, the same clock as
-// ListenersWave) while the room plays. Paused, alone or under reduced motion
-// they are static. This is the one thing that moves at rest in the room.
+// "Ouvindo agora": the room itself, standing in front of the stage. Every member
+// is a full-body character (guests have no photos) with a name plate that also
+// carries the service badge, the one place a brand colour is allowed. Only the
+// first ones that fit are drawn; "+N" is always in view and opens the full,
+// sideways-scrolling row, so nobody is out of reach of a report or a removal.
 //
 // Host moderation lives here too (it used to be the header presence bar): any
 // member can report another member, the host can remove one. The server
 // re-checks both.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestWatch, useLiveBroadcaster } from '@/lib/screenShareLive';
-import { useStore, useMyUserId, claimHost, kickMember, setRoomAdmin, transferHost, rpcErrorMessage, getClockOffsetMs } from '@/lib/realtime';
+import { useStore, useMyUserId, claimHost, kickMember, setRoomAdmin, transferHost, rpcErrorMessage } from '@/lib/realtime';
 import { useDialogFocus } from './useDialogFocus';
 import { useRuntimeFeatures } from '@/lib/useRuntimeFeatures';
 import { memberLabel } from '@/lib/nameSuffix';
 import { ServiceBadge } from '@/app/components/ServiceBadge';
-import { avatarGradient } from '@/lib/avatar';
 import { memberCharacter } from '@/lib/characters';
-import { CharacterAvatar } from './CharacterAvatar';
+import { usePlayerBottom } from '@/lib/usePlayerBottom';
+import { CharacterSprite, type Pose } from './CharacterSprite';
 import { useReportDialog } from '@/app/components/useReportDialog';
-import { beatAt } from '@/lib/beatClock';
-import { useMotion } from '@/lib/motionFlags';
 
-const VISIBLE = 6;
-const ARCS = 3;
-const ARC_LAG_MS = 70; // each outer arc lags the inner one: a ripple, not a blink
+// Until the row is measured (server render, a hidden tab), draw this many.
+const FALLBACK_VISIBLE = 6;
+// Room for the "+N" button beside the row.
+const MORE_PX = 52;
 
 const PLATFORM_LABEL = { spotify: 'Spotify', youtube: 'YouTube' } as const;
 
@@ -39,7 +36,7 @@ interface ListenersStageProps {
   // Server-stamped admin ids and room owner; admins get a chip by the name.
   admins?: readonly string[];
   ownerUserId?: string;
-  // Transport is playing: the arcs breathe.
+  // Transport is playing: some of the crowd raise their arms or dance.
   running: boolean;
   // Server-stamped host id (room auth); the host gets a crown by the name.
   hostUserId?: string;
@@ -47,28 +44,18 @@ interface ListenersStageProps {
   readOnly?: boolean;
 }
 
-// One arc of a radio wave above an avatar, in a 160x70 box whose centre
-// (80, 66) sits on the avatar's centre. The CSS scales the box with the avatar.
-function arcPath(r: number): string {
-  const a = (52 * Math.PI) / 180;
-  const x = Math.sin(a) * r;
-  const y = Math.cos(a) * r;
-  return `M${(80 - x).toFixed(1)} ${(66 - y).toFixed(1)} A${r} ${r} 0 0 1 ${(80 + x).toFixed(1)} ${(66 - y).toFixed(1)}`;
+// Who strikes a pose while the music plays: a fixed pattern, so nobody changes
+// at random. The art is a still, there is no animation at rest.
+function poseAt(i: number, running: boolean): Pose {
+  if (!running) return 'front';
+  if (i % 5 === 1) return 'up';
+  return i % 5 === 4 ? 'dance' : 'front';
 }
-const ARC_RADII = [46, 56, 66];
 
 function Crown() {
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
       <path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z" />
-    </svg>
-  );
-}
-
-function WaveGlyph() {
-  return (
-    <svg className="r4-ls__glyph" width="30" height="14" viewBox="0 0 30 14" fill="none" aria-hidden="true" focusable="false">
-      <path d="M1 7c3-8 5-8 7 0s4 8 7 0 4-8 7 0 4 8 7 0" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }
@@ -80,6 +67,7 @@ type RoleMember = { userId?: string; name: string };
 function TransferDialog({ target, onCancel, onConfirm, busy }: { target: RoleMember; onCancel: () => void; onConfirm: () => void; busy: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useDialogFocus(true, onCancel, ref);
+  usePlayerBottom(true);
   return (
     <div className="r4-ls__scrim">
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="r4-transfer-h" className="r4-ls__dialog">
@@ -114,64 +102,71 @@ export function ListenersStage({ roomId, canModerate = false, running, hostUserI
   const nameSuffixes = useStore((s) => s.nameSuffixes);
   const myClientId = useStore((s) => s.clientId);
   const liveId = useLiveBroadcaster();
-  const motion = useMotion();
+  const sectionRef = useRef<HTMLElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const claimRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [menuX, setMenuX] = useState(0);
 
-  // Presence entries are per connection (#165): no name dedupe. The host can
-  // expand the list to reach every member; the +N overflow otherwise hides
-  // remove targets.
+  // Presence entries are per connection (#165): no name dedupe.
   const [expanded, setExpanded] = useState(false);
-  const visible = canControl && expanded ? members : members.slice(0, VISIBLE);
-  const hiddenCount = Math.max(0, members.length - VISIBLE);
-  const alone = members.length < 2;
+  const [capacity, setCapacity] = useState(FALLBACK_VISIBLE);
+  const total = members.length;
+  const rendered = f.presence && total > 0;
+  const canClaim = Boolean(myUserId && ownerUserId === myUserId && hostUserId && hostUserId !== myUserId);
 
-  // The beat: one rAF loop that writes --b0..--b2 on the row, only while
-  // playing, on screen and with the tab visible. Not started under reduced
-  // motion: the CSS fallback is a still frame.
-  // `rendered` is a dependency: the row only exists once presence is on and the
-  // first member is in, which can be after the first run. Without it the effect
-  // found no box on mount and never started the beat (the arcs stayed still).
-  const rendered = f.presence && members.length > 0;
+  // How many people fit side by side: the section's width over the narrowest
+  // place the CSS allows (min-width of an item). The section is measured, not
+  // the row, because the row shrinks when "+N" shows up.
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    if (!section || !rendered || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const item = section.querySelector<HTMLElement>('.r4-ls__item');
+      const min = item ? parseFloat(getComputedStyle(item).minWidth) : 0;
+      const box = getComputedStyle(section);
+      const width =
+        section.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - (claimRef.current?.offsetWidth ?? 0);
+      if (!(min > 0) || width <= 0) return;
+      const all = Math.floor(width / min);
+      setCapacity(total <= all ? total : Math.max(1, Math.floor((width - MORE_PX) / min)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(section);
+    return () => ro.disconnect();
+  }, [rendered, total, canClaim]);
+
+  // The menu takes focus when it opens and gives it back on Escape.
   useEffect(() => {
-    const box = boxRef.current;
-    if (!box || !rendered || !running || !motion.ground || typeof IntersectionObserver === 'undefined') return;
-    let raf = 0;
-    let on = false;
-    let seen = true;
-    const draw = () => {
-      const t = Date.now() + getClockOffsetMs();
-      for (let i = 0; i < ARCS; i++) box.style.setProperty(`--b${i}`, beatAt(t - i * ARC_LAG_MS).pulse.toFixed(3));
-      box.style.setProperty('--beat', beatAt(t).pulse.toFixed(3));
+    if (!menuFor) return;
+    menuRef.current?.querySelector('button')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuFor(null);
+      menuTriggerRef.current?.focus();
     };
-    const frame = () => {
-      raf = requestAnimationFrame(frame);
-      draw();
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !menuTriggerRef.current?.contains(t)) setMenuFor(null);
     };
-    const sync = () => {
-      const should = seen && !document.hidden;
-      if (should && !on) {
-        on = true;
-        raf = requestAnimationFrame(frame);
-      } else if (!should && on) {
-        on = false;
-        cancelAnimationFrame(raf);
-      }
-    };
-    const io = new IntersectionObserver(([e]) => {
-      seen = e.isIntersecting;
-      sync();
-    });
-    io.observe(box);
-    document.addEventListener('visibilitychange', sync);
-    sync();
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
     return () => {
-      cancelAnimationFrame(raf);
-      io.disconnect();
-      document.removeEventListener('visibilitychange', sync);
-      for (let i = 0; i < ARCS; i++) box.style.removeProperty(`--b${i}`);
-      box.style.removeProperty('--beat');
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
     };
-  }, [running, motion.ground, rendered]);
+  }, [menuFor]);
+
+  const isMine = (m: { clientId: string; clientIds?: string[] }) => (m.clientIds ?? [m.clientId]).includes(myClientId);
+  const hiddenCount = Math.max(0, total - capacity);
+  const open = expanded && hiddenCount > 0;
+  // You are always among the ones drawn, whatever order you arrived in.
+  let visible = open ? members : members.slice(0, capacity);
+  const me = members.find(isMine);
+  if (me && !visible.includes(me)) visible = [...visible.slice(0, -1), me];
+  const alone = total < 2;
 
   // Nothing to show when presence is disabled or nobody is connected
   if (!f.presence || members.length === 0) return null;
@@ -204,146 +199,125 @@ export function ListenersStage({ roomId, canModerate = false, running, hostUserI
     }
   };
 
-  const tuned = running && !alone;
-  // "em sintonia" sits over this client's own avatar: drift correction is what
+  // "em sintonia" sits by this client's own character: drift correction is what
   // keeps this client in step with the room (no per-member sync data exists).
-  const meIdx = visible.findIndex((v) => (v.clientIds ?? [v.clientId]).includes(myClientId));
-  const tunedIdx = meIdx >= 0 ? meIdx : 0;
+  const tuned = running && !alone;
+  const menuMember = menuFor ? members.find((m) => (m.userId ?? m.clientId) === menuFor) : undefined;
+  const menuLabel = menuMember ? memberLabel(menuMember, nameSuffixes) : '';
+  const menuIsAdmin = Boolean(menuMember?.userId && admins?.includes(menuMember.userId));
 
   return (
-    <section className="r4-card r4-listeners" aria-labelledby="r4-listeners-h">
-      <header className="r4-listeners__head">
-        <h2 id="r4-listeners-h" className="r4-h2">Ouvindo agora</h2>
-        {Boolean(myUserId && ownerUserId === myUserId && hostUserId && hostUserId !== myUserId) && (
-          <button
-            type="button"
-            className="r4-ghost r4-ls__claim"
-            disabled={busy}
-            onClick={() => runRole(() => claimHost(roomId))}
-          >
-            Retomar anfitrião
-          </button>
-        )}
-        <span className="r4-listeners__count" aria-hidden="true">
-          / palco
-        </span>
-        <span className="sr-only">{members.length === 1 ? '1 ouvindo' : `${members.length} ouvindo`}</span>
-      </header>
+    <section ref={sectionRef} className="r4-listeners" aria-labelledby="r4-listeners-h">
+      <h2 id="r4-listeners-h" className="sr-only">Ouvindo agora</h2>
+      <span className="sr-only">{total === 1 ? '1 ouvindo' : `${total} ouvindo`}</span>
+      {canClaim && (
+        <button
+          ref={claimRef}
+          type="button"
+          className="r4-ghost r4-ls__claim"
+          disabled={busy}
+          onClick={() => runRole(() => claimHost(roomId))}
+        >
+          Retomar anfitrião
+        </button>
+      )}
       {kickError && (
-        <p role="alert" className="r4-ls__menu-err">
+        <p role="alert" className="r4-ls__menu-err r4-ls__alert">
           {kickError}
         </p>
       )}
 
-      <div ref={boxRef} data-count={visible.length} className={`r4-ls${running ? ' is-running' : ''}${tuned ? ' is-tuned' : ''}`} role="group" aria-label="Quem está ouvindo">
+      <div ref={boxRef} className={`r4-ls${running ? ' is-running' : ''}${open ? ' is-open' : ''}`} role="group" aria-label="Quem está ouvindo">
         {visible.map((member, i) => {
           const label = memberLabel(member, nameSuffixes);
           const isHost = Boolean(hostUserId && member.userId && member.userId === hostUserId);
-          const mine = (member.clientIds ?? [member.clientId]).includes(myClientId);
+          const mine = isMine(member);
           const isAdmin = Boolean(member.userId && admins?.includes(member.userId));
           const isOwner = Boolean(ownerUserId && member.userId === ownerUserId);
           const manageable = !readOnly && canControl && !mine && Boolean(member.userId) && !isOwner && member.userId !== myUserId;
           const menuKey = member.userId ?? member.clientId;
           const isLive = Boolean(liveId && (member.clientIds ?? [member.clientId]).includes(liveId));
+          const characterId = memberCharacter(member);
           return (
-            <div key={member.userId ?? member.clientId} className="r4-ls__item">
-              {i > 0 && (
-                <span className="r4-ls__between" aria-hidden="true">
-                  <WaveGlyph />
-                </span>
-              )}
-              <div className="r4-ls__member">
-                <div className="r4-ls__av-wrap">
-                  {tuned && i === tunedIdx && (
-                    <span className="r4-ls__tuned" aria-hidden="true">
-                      em sintonia
-                    </span>
-                  )}
-                  <svg className="r4-arcs" viewBox="0 0 160 70" aria-hidden="true" focusable="false">
-                    {ARC_RADII.map((r, k) => (
-                      <path key={r} className={`r4-arcs__a r4-arcs__a${k}`} d={arcPath(r)} fill="none" strokeWidth="2.6" strokeLinecap="round" />
-                    ))}
-                  </svg>
-                  <div className="r4-ls__av" style={{ background: avatarGradient(member.userId ?? member.clientId ?? member.name) }}>
-                    <CharacterAvatar characterId={memberCharacter(member)} initial={member.name.charAt(0).toUpperCase()} />
-                    {member.platform && (
-                      <span className="r4-ls__badge">
-                        <ServiceBadge source={member.platform} size="md" />
+            <div key={menuKey} className="r4-ls__item">
+              <div className="r4-ls__member" data-me={mine || undefined} data-character={characterId}>
+                <div className="r4-ls__tag">
+                  <div className="r4-ls__name">
+                    {isHost && (
+                      <span className="r4-ls__crown" role="img" aria-label="Anfitrião">
+                        <Crown />
                       </span>
                     )}
+                    <span className="r4-ls__name-text" title={label} tabIndex={0}>
+                      {mine ? (
+                        <>
+                          <span aria-hidden="true">Você</span>
+                          <span className="sr-only">{label} (você)</span>
+                        </>
+                      ) : (
+                        label
+                      )}
+                    </span>
                   </div>
-                  {isLive &&
-                    (mine || readOnly ? (
-                      <span className="r4-ls__live" data-testid="listener-live">
-                        ao vivo
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="r4-ls__live"
-                        data-testid="listener-live"
-                        aria-label={`${label} está ao vivo: ver a tela`}
-                        title="Assistir a tela"
-                        onClick={requestWatch}
-                      >
-                        ao vivo
-                      </button>
-                    ))}
-                </div>
-                <div className="r4-ls__name">
-                  {isHost && (
-                    <span className="r4-ls__crown" role="img" aria-label="Anfitrião">
-                      <Crown />
+                  {member.platform && (
+                    <span className="r4-ls__badge">
+                      <ServiceBadge source={member.platform} size="md" />
+                      <span className="sr-only">({PLATFORM_LABEL[member.platform]})</span>
                     </span>
                   )}
-                  <span className="r4-ls__name-text" title={label} tabIndex={0}>{label}</span>
                   <span className="r4-ls__full" aria-hidden="true">{label}</span>
                 </div>
-                {isAdmin && <span className="r4-chip r4-ls__chip">admin</span>}
-                {manageable && (
-                  <div className="r4-ls__roles">
-                    <button
-                      type="button"
-                      className="r4-ghost r4-ls__roles-btn"
-                      aria-expanded={menuFor === menuKey}
-                      aria-label={`Papéis de ${label}`}
-                      onClick={() => {
-                        setRoleError(null);
-                        setMenuFor((cur) => (cur === menuKey ? null : menuKey));
-                      }}
-                    >
-                      Papéis
-                    </button>
-                    {menuFor === menuKey && (
-                      <div className="r4-ls__menu" role="group" aria-label={`Ações para ${label}`}>
+                {/* A tap on the person focuses their name, which shows their actions on touch. */}
+                <div
+                  className="r4-ls__body"
+                  onClick={(e) => e.currentTarget.parentElement?.querySelector<HTMLElement>('.r4-ls__name-text')?.focus()}
+                >
+                  <CharacterSprite characterId={characterId} pose={poseAt(i, running)} initial={member.name.charAt(0).toUpperCase()} />
+                  <div className="r4-ls__plates">
+                    {isLive &&
+                      (mine || readOnly ? (
+                        <span className="r4-ls__plate r4-ls__live" data-testid="listener-live">
+                          ao vivo
+                        </span>
+                      ) : (
                         <button
                           type="button"
-                          className="r4-ghost r4-ls__menu-btn"
-                          disabled={busy}
-                          onClick={() => runRole(() => setRoomAdmin(roomId, member.userId!, !isAdmin))}
+                          className="r4-ls__plate r4-ls__live"
+                          data-testid="listener-live"
+                          aria-label={`${label} está ao vivo: ver a tela`}
+                          title="Assistir a tela"
+                          onClick={requestWatch}
                         >
-                          {isAdmin ? 'Remover admin' : 'Tornar admin'}
+                          ao vivo
                         </button>
-                        <button
-                          type="button"
-                          className="r4-ghost r4-ls__menu-btn"
-                          disabled={busy || member.userId === hostUserId}
-                          onClick={() => setTransferTo({ userId: member.userId, name: label })}
-                        >
-                          Passar anfitrião
-                        </button>
-                        {roleError && (
-                          <p role="alert" className="r4-ls__menu-err">
-                            {roleError}
-                          </p>
-                        )}
-                      </div>
+                      ))}
+                    {isAdmin && <span className="r4-ls__plate r4-ls__admin">admin</span>}
+                    {tuned && (me ? mine : i === 0) && (
+                      <span className="r4-ls__plate r4-ls__tuned" aria-hidden="true">
+                        em sintonia
+                      </span>
                     )}
                   </div>
-                )}
-                {member.platform && <div className="r4-ls__svc">({PLATFORM_LABEL[member.platform]})</div>}
-                <span className="r4-ls__tools">
-                  {!readOnly && !mine && (
+                </div>
+                {!readOnly && !mine && (
+                  <div className="r4-ls__tools">
+                    {manageable && (
+                      <button
+                        type="button"
+                        className="r4-ls__roles-btn"
+                        aria-expanded={menuFor === menuKey}
+                        aria-label={`Papéis de ${label}`}
+                        onClick={(e) => {
+                          const btn = e.currentTarget.getBoundingClientRect();
+                          menuTriggerRef.current = e.currentTarget;
+                          setMenuX(btn.left + btn.width / 2 - (sectionRef.current?.getBoundingClientRect().left ?? 0));
+                          setRoleError(null);
+                          setMenuFor((cur) => (cur === menuKey ? null : menuKey));
+                        }}
+                      >
+                        Papéis
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -354,41 +328,68 @@ export function ListenersStage({ roomId, canModerate = false, running, hostUserI
                     >
                       <span aria-hidden="true">⚑</span>
                     </button>
-                  )}
-                  {!readOnly && canControl && !mine && !isOwner && (
-                    <button
-                      type="button"
-                      onClick={() => handleKick(member)}
-                      title={`Remover ${label} da sala`}
-                      aria-label={`Remover ${label} da sala`}
-                      className="r4-ls__kick"
-                    >
-                      <span aria-hidden="true">×</span>
-                    </button>
-                  )}
-                </span>
+                    {canControl && !isOwner && (
+                      <button
+                        type="button"
+                        onClick={() => handleKick(member)}
+                        title={`Remover ${label} da sala`}
+                        aria-label={`Remover ${label} da sala`}
+                        className="r4-ls__kick"
+                      >
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           );
         })}
-        {hiddenCount > 0 && (
-          <div className="r4-ls__item">
-            {canControl ? (
-              <button
-                type="button"
-                onClick={() => setExpanded((e) => !e)}
-                className="r4-ls__more"
-                title={expanded ? 'Mostrar menos membros' : 'Mostrar todos os membros (anfitrião)'}
-                aria-expanded={expanded}
-              >
-                {expanded ? '−' : `+${hiddenCount}`}
-              </button>
-            ) : (
-              <div className="r4-ls__more">+{hiddenCount}</div>
-            )}
-          </div>
-        )}
       </div>
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setExpanded((e) => !e);
+            boxRef.current?.scrollTo?.({ left: 0 });
+          }}
+          className="r4-ls__more"
+          title={open ? 'Mostrar menos gente' : 'Mostrar todo mundo'}
+          aria-expanded={open}
+        >
+          {open ? '−' : `+${hiddenCount}`}
+          <span className="sr-only">{open ? ' mostrar menos gente' : ' pessoas, mostrar todo mundo'}</span>
+        </button>
+      )}
+      {menuMember && (
+        <div ref={menuRef} className="r4-ls__menu" role="group" aria-label={`Ações para ${menuLabel}`} style={{ ['--x' as string]: `${Math.round(menuX)}px` }}>
+          <p className="r4-ls__menu-who" aria-hidden="true">{menuLabel}</p>
+          <button
+            type="button"
+            className="r4-ghost r4-ls__menu-btn"
+            disabled={busy}
+            onClick={() => runRole(() => setRoomAdmin(roomId, menuMember.userId!, !menuIsAdmin))}
+          >
+            {menuIsAdmin ? 'Remover admin' : 'Tornar admin'}
+          </button>
+          <button
+            type="button"
+            className="r4-ghost r4-ls__menu-btn"
+            disabled={busy || menuMember.userId === hostUserId}
+            onClick={() => {
+              setMenuFor(null);
+              setTransferTo({ userId: menuMember.userId, name: menuLabel });
+            }}
+          >
+            Passar anfitrião
+          </button>
+          {roleError && (
+            <p role="alert" className="r4-ls__menu-err">
+              {roleError}
+            </p>
+          )}
+        </div>
+      )}
       {report.dialog}
       {transferTo && (
         <TransferDialog

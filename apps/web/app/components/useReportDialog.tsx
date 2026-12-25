@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { usePlayerBottom } from '@/lib/usePlayerBottom';
 import { fileReport, type ReportCategory, type ReportKind } from '@/lib/report';
 
 // Report a room or a user (#259). Open to guests: it only needs a room id.
@@ -34,6 +35,7 @@ export function useReportDialog() {
   const [reason, setReason] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const dialogRef = useRef<HTMLDialogElement>(null);
+  usePlayerBottom(target !== null);
 
   useEffect(() => {
     const el = dialogRef.current;

@@ -5,6 +5,9 @@
 //     members get characters (Modo palco); extras use the userId default
 //     add &members=1..14 and &long=1 for long names (stage review)
 //     add &skip=1 (one vote from Bia) or &skip=me (your vote) for the Pular button
+//     add &as=host or &as=owner to see the room as the host or as its owner
+//     add &empty=1 for a room with no track and no chat, &kind=video for a video track,
+//     &share=1 for a live screen share (each still needs its feature flag)
 //   /room/<ID>?fixture=join  pre-join screen with the room preview
 //   /rooms?fixture=rooms     six public rooms (non-production only, see fixtureRooms)
 //   /?fixture=error          the landing throws on mount, so app/error.tsx shows (see errorFixture)
@@ -48,10 +51,14 @@ function track(id: string, title: string, artist: string, addedBy: string, art: 
   return { id, title, artist, durationMs, addedBy, artworkUrl: art, sources: { youtube: { videoId: `fx${id}`, confidence: 1 }, spotify: { trackUri: `spotify:track:${id}`, confidence: 1 } } };
 }
 
+function param(name: string): string | null {
+  if (typeof window === 'undefined') return null;
+  return new URLSearchParams(window.location.search).get(name);
+}
+
 // ?skip=1|me seeds a skip vote on the playing track (dev fixture only).
 function skipParam(): string | null {
-  if (typeof window === 'undefined') return null;
-  return new URLSearchParams(window.location.search).get('skip');
+  return param('skip');
 }
 
 export function fixtureState(): RoomState {
@@ -62,12 +69,18 @@ export function fixtureState(): RoomState {
     track('t4', 'Sufoco', 'Alcione', 'Caio', cover('oklch(0.5 0.19 15)', 'oklch(0.78 0.14 75)', 'oklch(0.33 0.09 340)', 'oklch(0.2 0.04 10)')),
     track('t5', 'Eu Sei Que Vou Te Amar', 'Tom Jobim e Vinicius', 'Bia', cover('oklch(0.65 0 0)', 'oklch(0.85 0 0)', 'oklch(0.38 0 0)', 'oklch(0.22 0 0)')),
   ];
+  if (param('kind') === 'video') queue[0].kind = 'video';
+  const empty = param('empty') === '1';
   return {
     roomId: 'SALABIA',
     name: 'Sala da Bia',
-    queue,
-    nowPlayingId: 't1',
-    hostUserId: 'u-bia',
+    queue: empty ? [] : queue,
+    nowPlayingId: empty ? undefined : 't1',
+    hostUserId: param('as') === 'host' ? 'u-lucas' : 'u-bia',
+    ...(param('as') === 'owner' ? { ownerUserId: 'u-lucas' } : {}),
+    ...(param('share') === '1'
+      ? { screen: { broadcasterId: 'c-caio', broadcasterName: 'Caio', startedAtMs: NOW() - 5 * 60 * 1000, viewerCount: 2, maxViewers: 5, locked: false, label: 'revisão do setlist' } }
+      : {}),
     admins: ['u-caio', 'u-dani'],
     radioEnabled: false,
     radioAvailable: true,
@@ -94,7 +107,7 @@ const FIXTURE_CHARACTERS: Record<string, number> = { 'c-bia': 2, 'c-caio': 9, 'c
 const LONG_NAMES = ['Jalam pibau', 'Luk', 'Maria Eduarda Albuquerque', 'Joao Pedro', 'Anna Beatriz Souza', 'Lucas', 'Fernanda Cristina', 'Zé'];
 const PLATFORMS: Member['platform'][] = ['spotify', 'youtube', 'spotify', 'youtube', 'spotify', 'youtube', 'spotify', 'youtube'];
 
-// ?members=N (1..8) and ?long=1 reshape the stage for visual review.
+// ?members=N (1..14) and ?long=1 reshape the stage for visual review.
 function fixtureMembers(): Member[] {
   const q = new URLSearchParams(window.location.search);
   const n = Number(q.get('members'));
@@ -136,7 +149,9 @@ export const fixturePlayer: IPlayer = {
 export function applyRoomFixture(kind: FixtureKind): void {
   // A guest id so "Seus dados" has a code to show in the avatar menu.
   try {
-    if (!getStoredUserId()) window.localStorage.setItem(USER_ID_KEY, 'ZaJTogIAKSyimQcFHPXE3Q');
+    // ?as=host|owner: the viewer's stored id is the fixture member's own id.
+    if (param('as')) window.localStorage.setItem(USER_ID_KEY, 'u-lucas');
+    else if (!getStoredUserId()) window.localStorage.setItem(USER_ID_KEY, 'ZaJTogIAKSyimQcFHPXE3Q');
   } catch {
     /* storage blocked: the menu simply omits "Seus dados" */
   }
@@ -148,7 +163,7 @@ export function applyRoomFixture(kind: FixtureKind): void {
   s.setMembers(fixtureMembers());
   s.setCharacterOverrides(FIXTURE_CHARACTERS);
   s.setMyVotes({ t3: true, ...(skipParam() === 'me' ? { 'skip:t1': true } : {}) });
-  if (kind === 'room') s.setChat(chatLines());
+  if (kind === 'room') s.setChat(param('empty') === '1' ? [] : chatLines());
   // The removed-from-room screen (room.kick), for screenshots.
   if (kind === 'kicked') s.setKicked(true);
 }

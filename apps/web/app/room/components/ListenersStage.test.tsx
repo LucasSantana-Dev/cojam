@@ -170,31 +170,70 @@ describe('ListenersStage', () => {
     expect(screen.queryByLabelText('Remover Bob da sala')).not.toBeInTheDocument();
   });
 
-  describe('the arcs beat', () => {
-    beforeEach(() => {
-      vi.stubGlobal(
-        'IntersectionObserver',
-        class {
-          constructor(private cb: (e: Array<{ isIntersecting: boolean }>) => void) {}
-          observe() {
-            this.cb([{ isIntersecting: true }]);
-          }
-          disconnect() {}
-        },
-      );
+  describe('the people in front of the stage', () => {
+    const crowd = (n: number) => Array.from({ length: n }, (_, i) => m(`${i + 1}`, `P${i + 1}`));
+
+    it('writes "Você" for you and keeps your name for a screen reader', () => {
+      useStore.setState({ clientId: 'b' });
+      useStore.getState().setMembers([m('a', 'Alice'), m('b', 'Bob')]);
+      const { container } = render(<ListenersStage roomId="r" running={false} />);
+
+      const mine = container.querySelectorAll<HTMLElement>('[data-me]');
+      expect(mine).toHaveLength(1);
+      expect(within(mine[0]).getByText('Você')).toHaveAttribute('aria-hidden', 'true');
+      expect(within(mine[0]).getByText('Bob (você)')).toHaveClass('sr-only');
+      expect(screen.getByTitle('Alice')).toHaveTextContent('Alice');
     });
-    afterEach(() => vi.unstubAllGlobals());
 
-    // Regression: the beat effect ran once on mount, found no row (no members
-    // yet) and never started, so the arcs stayed still after joining a room.
-    it('starts once members arrive after the stage mounted, while playing', async () => {
-      useStore.getState().setMembers([]);
+    it('marks you in the read-only preview too, where there is no report button to tell', () => {
+      useStore.setState({ clientId: 'b' });
+      useStore.getState().setMembers([m('a', 'Alice'), m('b', 'Bob')]);
+      const { container } = render(<ListenersStage roomId="r" running={false} readOnly />);
+      expect(container.querySelector('[data-me]')).toHaveTextContent('Você');
+    });
+
+    it('draws the character each person picked, full body', () => {
+      useStore.getState().setMembers([m('a', 'Alice')]);
+      useStore.getState().setCharacterOverrides({ a: 5 });
+      const { container } = render(<ListenersStage roomId="r" running={false} />);
+      expect(container.querySelector('img.px-sprite')).toHaveAttribute('src', '/palco/characters/05-front.png');
+    });
+
+    it('stands a figure with the initial where the art does not load', () => {
+      useStore.getState().setMembers([m('a', 'Alice'), m('b', 'Bob')]);
       const { container } = render(<ListenersStage roomId="r" running />);
-      expect(container).toBeEmptyDOMElement();
+      // Bob has his arms up: the pose fails, then the plain front sprite fails.
+      const sprite = () => container.querySelectorAll('.r4-ls__member')[1].querySelector('img.px-sprite');
+      expect(sprite()).toHaveAttribute('src', expect.stringContaining('-up-front.png'));
+      fireEvent.error(sprite()!);
+      expect(sprite()).toHaveAttribute('src', expect.stringMatching(/\/\d\d-front\.png$/));
+      fireEvent.error(sprite()!);
+      expect(sprite()).toBeNull();
+      expect(screen.getByTestId('sprite-fallback')).toHaveTextContent('B');
+      expect(screen.getByTitle('Bob')).toBeInTheDocument();
+    });
 
-      act(() => useStore.getState().setMembers([m('a', 'Alice'), m('b', 'Bob')]));
-      const row = container.querySelector<HTMLElement>('.r4-ls')!;
-      await waitFor(() => expect(row.style.getPropertyValue('--b0')).not.toBe(''));
+    it('"+N" opens the whole row, so the host reaches everyone, and closes it again', () => {
+      useStore.setState({ clientId: '1' });
+      useStore.getState().setMembers(crowd(14));
+      render(<ListenersStage roomId="r" running={false} canModerate />);
+      expect(screen.getAllByLabelText(/^Remover /)).toHaveLength(5);
+
+      const more = screen.getByRole('button', { name: /^\+8/ });
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(more);
+      expect(screen.getAllByLabelText(/^Remover /)).toHaveLength(13);
+      expect(more).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(more);
+      expect(screen.getAllByLabelText(/^Remover /)).toHaveLength(5);
+    });
+
+    it('keeps you among the ones drawn when you arrived after the row was full', () => {
+      useStore.setState({ clientId: '9' });
+      useStore.getState().setMembers(crowd(9));
+      const { container } = render(<ListenersStage roomId="r" running={false} />);
+      expect(container.querySelectorAll('.r4-ls__member')).toHaveLength(6);
+      expect(container.querySelector('[data-me]')).toHaveTextContent('Você');
     });
   });
 
