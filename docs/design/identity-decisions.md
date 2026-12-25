@@ -92,9 +92,19 @@ This closes the follow-up left open in decision 12. Every quote is the owner's, 
 - Wave 1 (home, 404, erro) went on canvas page E with a guide board; the owner answered "segue para a onda 2 das telas". Wave 2 (salas, entrar, termos, conta, Spotify callback, share card) went on canvas page F; the owner answered "Continua com o desenolvimento da identidade". Canvas: https://claude.ai/artifact/4rLNVHdYRDjjvn3SFLYLpT.
 - Relayed, not quoted: neither answer reviewed the boards surface by surface. Both are read as "proceed" with no objection raised. Each build PR still shows its 390 and 1440 prints to the owner before merge.
 
-Decision: every screen outside the live room uses the palco language. The festival at night is the ground, made from the shipped palco art at its native grid (integer scale, pixelated). Crisp HUD plates sit on top, never pixelated. The stage screen tells each page's story (home: a room playing; 404: "404 SEM SINAL", an empty crowd, only you; erro: low light, a flat line, "SEM SOM"). The cover-colour sintonia ground (`GroundStack`, `SintoniaScreen` glass) leaves these screens. The live room keeps round 4 as default with palco as its toggle (decision 12; `modo-palco.md`). Brief: [`identity-brief.md`](identity-brief.md).
+Decision: every screen outside the live room uses the palco language. The festival at night is the ground, made from the shipped palco art at its native grid (integer scale, pixelated). Crisp HUD plates sit on top, never pixelated. The stage screen tells each page's story (home: a room playing; 404: "404 SEM SINAL", an empty crowd, only you; erro: low light, a flat line, "SEM SOM"). The cover-colour sintonia ground (`GroundStack`, `SintoniaScreen` glass) leaves these screens. The live room keeps round 4 as default with palco as its toggle (decision 12; `modo-palco.md`; replaced by decision 14). Brief: [`identity-brief.md`](identity-brief.md).
 
 Not adopted: the Pixelify Sans display font from the D canvas (no third webfont), CSS sprite animation, an error reference code on the error screen (the Copy rule forbids codes on error screens; the board showed one).
+
+### 14. The room follows Modo palco (2026-12-25)
+
+- On a round that only polished the finish of the round 4 room, the owner: "Não mudou absolutamente nada, só detalhes mesmo a gent echegando na conclusão de que seguir o que o modo palco tinha definido era o ideal".
+- A prototype of the room in the palco language, "Os telões do lado" (the side screens), was built on the real app and shown to the owner next to a second version by another model. The approval: "pode levar a versão Opus pro app e abrir o PR".
+- Relayed, not heard first-hand: both quotes reached this record through the orchestrating session.
+
+Decision: the default view of the live room is the festival. The video plays on the stage screen, the queue and the chat are LED screens on the side towers, the people stand in front of the stage as their characters, and "tocando agora" is the sound desk along the bottom. Modo palco stays as the toggle, with the live engine, the booths and the reactions, and looks the same as before. Asked for with the approval: "+N" always in sight when the room is full, the covers, "em sintonia" and the admin tag back and readable, the avatar menu never over the player, and measured contrast.
+
+What it replaces from decision 12: the near-black ground with violet ambient light, the three columns of dark panels, the violet glow on the now-playing card, the initials avatars with sound-wave arcs, and the image `r4-mockup-1-approved.png` as the room's anchor. What stays from it: the structure and every function (the avatar menu, "Ouvir no", votes, drawers, tabs on phones), violet for actions only and green for AO VIVO only. It also replaces the sentence of decision 13 that kept round 4 as the room's default.
 
 ## Consequences
 

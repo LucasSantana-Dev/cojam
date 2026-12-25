@@ -177,4 +177,4 @@ Owner on part 2: "os personagens estão com braços gigantes, não dá pra ver o
 - Rooms regularly pass the audience row's limit.
 - The pixel scene costs frame rate on phones (the loops are the first thing to cut).
 - The owner reopens the later items (spotlight, placards, dusk) or the close camera.
-- The mode is picked up as a default view (today it sits next to the round 4 room, not in place of it).
+- The mode is picked up as a default view (it sits next to the default room, not in place of it; since identity decision 14 that room is a still view of the same festival).
