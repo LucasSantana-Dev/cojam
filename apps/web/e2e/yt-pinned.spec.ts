@@ -4,9 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
 // unobscured, on a phone: pinned above the Fila and Chat tabs, never under the
 // avatar menu's stacking, never under a drawer. Uses the dev fixture
 // (?fixture=room&yt=1: a stand-in with the real #youtube-player id and slot).
-// With the avatar menu open the menu itself overlaps the card by design, so the
-// menu case asserts the menu items are on top; the player hit test is made with
-// the menu closed and with the drawer open.
+// The avatar menu opens below the player; room-stage.spec.ts samples the whole
+// player with it open. Here the menu case asserts its items answer a click.
 
 const FIXTURE = '/room/SALABIA?fixture=room&yt=1';
 
@@ -46,6 +45,8 @@ async function expectMenuHitTestable(page: Page) {
     const hit = await page.evaluate((label) => {
       const btn = Array.from(document.querySelectorAll<HTMLElement>('.r4-menu--user button')).find((b) => b.textContent?.includes(label));
       if (!btn) return 'missing';
+      // Under the player on a phone the menu is short and scrolls inside itself.
+      btn.scrollIntoView({ block: 'nearest' });
       const r = btn.getBoundingClientRect();
       const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return el && btn.contains(el) ? 'ok' : `covered by ${(el as HTMLElement | null)?.className ?? 'nothing'}`;

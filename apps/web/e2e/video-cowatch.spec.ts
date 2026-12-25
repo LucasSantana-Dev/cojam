@@ -122,8 +122,11 @@ test('phone layout pins the stage and puts the panels in tabs', async ({ browser
   // Adding opened the Fila tab; back to Agora, where the queue is hidden.
   await page.getByRole('tab', { name: 'Agora', exact: true }).click();
 
-  // Pinned: still in view after scrolling the page.
+  // Pinned: still in view after scrolling the page. The panels fit a tall phone
+  // without a page scroll, so the window is made short enough to have one.
+  await page.setViewportSize({ width: 390, height: 560 });
   await page.evaluate(() => window.scrollTo(0, 400));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   const stage = await page.getByTestId('stage').boundingBox();
   expect(stage!.y).toBeLessThanOrEqual(1);
 
