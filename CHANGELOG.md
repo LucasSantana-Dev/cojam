@@ -27,6 +27,7 @@ All notable changes to this project are documented here. Format follows
 
 ### Changed
 
+- The room looks like the Modo palco festival by default: the video on the stage screen, the queue and the chat as LED screens on the side towers, the people as their characters in front of the stage, and "tocando agora" as the sound desk at the bottom. Your own plate reads "Você", a full room shows "+N" without scrolling, and menus, drawers and dialogs never open over the YouTube player
 - Room layout gains a tablet breakpoint (#294)
 - Violet is now a design token instead of scattered literals (#295)
 - Deployment docs describe how CoJam is actually deployed (#267)

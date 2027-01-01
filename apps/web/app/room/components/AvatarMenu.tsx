@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { avatarGradient } from '@/lib/avatar';
 import { saveGuestName, NAME_KEY } from '@/lib/guestName';
 import { ChevronDownIcon, ChevronRightIcon, LogoutIcon, PencilIcon, SwapIcon, CheckIcon, UserCircleIcon } from '@/app/components/icons';
+import { usePlayerBottom } from '@/lib/usePlayerBottom';
 import { CharacterAvatar } from './CharacterAvatar';
 import { CharacterPicker } from './CharacterPicker';
 import { ServiceBadge } from '@/app/components/ServiceBadge';
@@ -55,6 +56,7 @@ export function AvatarMenu({ roomId, name, seed, characterId, onCharacterChange,
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const initial = name.charAt(0).toUpperCase();
+  usePlayerBottom(open);
 
   useEffect(() => {
     if (!open) return;

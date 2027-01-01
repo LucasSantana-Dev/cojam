@@ -30,12 +30,11 @@ import {
   type Material,
   type MeshBasicMaterialParameters,
 } from 'three';
-import { DESK_BOTTOM, DESK_TOP, EDGE_COLS, headRow, plainSideColours, SIDE_EXT, SPLIT, SPRITE_H, SPRITE_W, type Framing, type Slot, type WorldDef } from '@/lib/palco';
+import { DESK_BOTTOM, DESK_TOP, EDGE_COLS, headRow, plainSideColours, SIDE_EXT, SKY_H, SPLIT, SPRITE_H, SPRITE_W, type Framing, type Slot, type WorldDef } from '@/lib/palco';
 import { beatAt } from '@/lib/beatClock';
 import { serverNow } from '@/lib/playbackSync';
-import { CHARACTER_COUNT } from '@/lib/characters';
+import { backSrc, CHARACTER_COUNT, danceFrontSrc, frontSrc, upFrontSrc } from '@/lib/characters';
 
-const SKY_H = 540;
 // Dance moves after the round 10 dance, in cycle order, and how many beats each
 // lasts before the next one starts.
 const EXTRA_MOVES = ['ombrinho', 'passinho'] as const;
@@ -96,11 +95,11 @@ export async function loadSceneImages(world: WorldDef): Promise<SceneImages> {
   const ids = Array.from({ length: CHARACTER_COUNT }, (_, i) => i + 1);
   await Promise.all(
     ids.flatMap((id) => [
-      load(`/palco/characters/${pad(id)}-front.png`).then((i) => { if (i) out.front[id] = i; }),
-      load(`/palco/characters/${pad(id)}-back.png`).then((i) => { if (i) out.back[id] = i; }),
-      load(`/palco/characters/${pad(id)}-up-front.png`).then((i) => { if (i) out.upFront[id] = i; }),
+      load(frontSrc(id)).then((i) => { if (i) out.front[id] = i; }),
+      load(backSrc(id)).then((i) => { if (i) out.back[id] = i; }),
+      load(upFrontSrc(id)).then((i) => { if (i) out.upFront[id] = i; }),
       load(`/palco/characters/${pad(id)}-up-back.png`).then((i) => { if (i) out.upBack[id] = i; }),
-      load(`/palco/characters/${pad(id)}-dance-front.png`).then((i) => { if (i) out.danceFront[id] = i; }),
+      load(danceFrontSrc(id)).then((i) => { if (i) out.danceFront[id] = i; }),
       load(`/palco/characters/${pad(id)}-dance-back.png`).then((i) => { if (i) out.danceBack[id] = i; }),
     ]),
   );

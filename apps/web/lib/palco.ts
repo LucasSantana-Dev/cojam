@@ -138,6 +138,8 @@ export const PANEL_LIST_MIN = 235;
 const STRIP_TAG_ROWS = 14;
 // World pixels the scene draws past each side of the art (sky, ground, crowd).
 export const SIDE_EXT = 60;
+// Height of the sky plates, which sit on top of the stage art.
+export const SKY_H = 540;
 
 // First row with any opaque pixel of an RGBA sprite. A seated character (the
 // wheelchair user) starts lower: a booth lifts it by this much so the head clears

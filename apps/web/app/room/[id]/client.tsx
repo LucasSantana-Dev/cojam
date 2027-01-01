@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from '
 import Link from 'next/link';
 import { useStore, useMyUserId, joinRoom, nowPlayingAdvance, updatePlatform, updateCharacter, isPermissionDeniedError } from '@/lib/realtime';
 import { useDriftCorrection } from '@/lib/useDriftCorrection';
+import { usePlayerBottom } from '@/lib/usePlayerBottom';
+import { ROOM_STAGE_VARS } from '@/lib/roomStage';
 import { advanceWithRetry } from '@/lib/backgroundPlayback';
 import { StatusBanner } from '../components/StatusBanner';
 import { readGuestName, saveGuestName } from '@/lib/guestName';
@@ -180,6 +182,12 @@ export function RoomClient({ roomId }: { roomId: string }) {
   useEffect(() => {
     platformRef.current = platform;
   }, [platform]);
+  // The join screen may have been scrolled (focusing its name field is enough):
+  // the room always opens at the top, with the stage in view.
+  useEffect(() => {
+    if (joined) window.scrollTo(0, 0);
+  }, [joined]);
+
   // Tell the room which service we listen through. Sent after the join settles
   // and again on a change; it never reconnects, so the host keeps the role.
   useEffect(() => {
@@ -308,27 +316,9 @@ export function RoomClient({ roomId }: { roomId: string }) {
     }
   }, [activeSource]);
 
-  // Below 1024px the drawers are bottom sheets. While one is open, measure where
-  // the player (the cover slot, or the video stage) ends and hand it to the CSS,
-  // so the sheet starts below it and never covers the player.
-  useEffect(() => {
-    if (!drawer) return;
-    const root = document.documentElement;
-    const measure = () => {
-      const el = document.getElementById('youtube-player');
-      const holder = el?.closest<HTMLElement>('.stage, .r4-cover') ?? el;
-      const bottom = holder ? Math.max(0, Math.ceil(holder.getBoundingClientRect().bottom)) : 0;
-      root.style.setProperty('--r4-player-bottom', bottom > 0 ? `${bottom + 8}px` : '0px');
-    };
-    measure();
-    window.addEventListener('scroll', measure, { passive: true });
-    window.addEventListener('resize', measure);
-    return () => {
-      window.removeEventListener('scroll', measure);
-      window.removeEventListener('resize', measure);
-      root.style.removeProperty('--r4-player-bottom');
-    };
-  }, [drawer]);
+  // Below 1024px the drawers are bottom sheets that start where the player ends,
+  // so they never cover it.
+  usePlayerBottom(drawer !== null);
 
   // Local volume: applied to whichever player is active, and again whenever it
   // changes (mount, "Ouvir no" switch), so a new player never starts at its own
@@ -712,7 +702,8 @@ export function RoomClient({ roomId }: { roomId: string }) {
       data-room="r4"
       data-has-track={nowPlaying ? 'true' : 'false'}
       data-view={palco ? 'palco' : 'r4'}
-      style={{ color: 'var(--color-text-primary)' }}
+      data-scene={palco ? undefined : videoMode ? 'video' : 'stage'}
+      style={{ ...(palco ? undefined : ROOM_STAGE_VARS), color: 'var(--color-text-primary)' }}
     >
       <StatusBanner />
       {/* Rebind soft notice (#172): proof verification failed (secret rotation
@@ -864,13 +855,14 @@ export function RoomClient({ roomId }: { roomId: string }) {
                 {/* Below 768px the same Agora / Fila / Chat tabs as the video room
                     (#258) decide which panel shows; md and up shows every panel. */}
                 <div id="video-panel-playing" role="tabpanel" aria-labelledby="video-tab-playing" className="video-panel video-panel-keep r4-stack r4-stage" data-active={panelTab === 'playing'}>
-                  {screenPanel}
                   {heroPanel}
                   {listenersStage}
                 </div>
               </div>
 
               <div data-testid="room-side-column" className="r4-side room-arrival" style={{ ['--i' as string]: 1 }}>
+                {/* A share lives on the right tower, over the chat: never in the player's column. */}
+                {screenPanel}
                 <div id="video-panel-queue" role="tabpanel" aria-labelledby="video-tab-queue" className="video-panel r4-queue-col r4-stack" data-active={panelTab === 'queue'}>
                   {r4Queue}
                 </div>
