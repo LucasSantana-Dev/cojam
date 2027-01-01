@@ -12,11 +12,8 @@
 //   /rooms?fixture=rooms     six public rooms (non-production only, see fixtureRooms)
 //   /?fixture=error          the landing throws on mount, so app/error.tsx shows (see errorFixture)
 import { useStore, type Member } from './realtime';
-import { getStoredUserId } from './auth';
 import type { IPlayer } from './playerInterface';
 import type { ChatMessage, PublicRoomSummary, RoomState, TrackRef } from '@cojam/shared';
-
-const USER_ID_KEY = 'cojam_uid';
 
 export type FixtureKind = 'room' | 'join' | 'kicked';
 
@@ -147,14 +144,7 @@ export const fixturePlayer: IPlayer = {
 };
 
 export function applyRoomFixture(kind: FixtureKind): void {
-  // A guest id so "Seus dados" has a code to show in the avatar menu.
-  try {
-    // ?as=host|owner: the viewer's stored id is the fixture member's own id.
-    if (param('as')) window.localStorage.setItem(USER_ID_KEY, 'u-lucas');
-    else if (!getStoredUserId()) window.localStorage.setItem(USER_ID_KEY, 'ZaJTogIAKSyimQcFHPXE3Q');
-  } catch {
-    /* storage blocked: the menu simply omits "Seus dados" */
-  }
+  // Fixture roles use the in-memory member matching c-lucas. Never seed guest credentials.
   const s = useStore.getState();
   s.setName('Lucas');
   s.setClientId('c-lucas');

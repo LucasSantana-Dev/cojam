@@ -64,6 +64,31 @@ describe('usePlayerBottom', () => {
     second.unmount();
   });
 
+  it('reserves the remaining space below a player on short phones', () => {
+    viewport(390, 500);
+    player({ right: 355, bottom: 324 });
+    const dialog = renderHook(() => usePlayerBottom(true));
+    expect(root.dataset.playerClear).toBe('below');
+    dialog.unmount();
+  });
+
+  it('still measures resize and scroll after the first consumer unmounts', () => {
+    viewport(390, 844);
+    const rect = player({ right: 355, bottom: 324 });
+    const menu = renderHook(() => usePlayerBottom(true));
+    const dialog = renderHook(() => usePlayerBottom(true));
+    menu.unmount();
+    viewport(900, 500);
+    window.dispatchEvent(new Event('resize'));
+    expect(root.dataset.playerClear).toBe('side');
+    rect.bottom = 241;
+    window.dispatchEvent(new Event('scroll'));
+    expect(root.style.getPropertyValue('--r4-player-bottom')).toBe('249px');
+    dialog.unmount();
+    window.dispatchEvent(new Event('resize'));
+    expect(root.style.getPropertyValue('--r4-player-bottom')).toBe('');
+  });
+
   it('keeps the line while a second surface is still open', () => {
     viewport(390, 844);
     player({ right: 375, bottom: 447 });

@@ -2886,7 +2886,13 @@ textarea.age-gate__input { resize: vertical; }
 .r4-ls__scrim { top: var(--r4-player-bottom, 0px); }
 /* native dialogs too: beside the player when there is room, below it otherwise */
 :root[data-player-clear] .age-gate { margin: auto 0 auto auto; width: min(29rem, calc(100vw - var(--r4-player-right))); }
-:root[data-player-clear="below"] .age-gate { margin: var(--r4-player-bottom) auto auto; width: min(29rem, 100vw); max-height: calc(100dvh - var(--r4-player-bottom)); }
+:root[data-player-clear="below"] .age-gate {
+  margin: var(--r4-player-bottom) auto auto;
+  width: min(29rem, 100vw);
+  max-height: calc(100dvh - var(--r4-player-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 :root[data-player-clear] .age-gate::backdrop { top: var(--r4-player-bottom); }
 /* the side drawers are solid and never reach the player */
 .room[data-room="r4"][data-scene] > :is(.track-depth-panel, .lyrics-panel, .enrichment-panel) { --color-surface-1: var(--desk); background: var(--desk); }

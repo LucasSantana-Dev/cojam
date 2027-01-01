@@ -15,13 +15,16 @@ const SIZES = [
 function covering(page: Page): Promise<{ width: number; height: number; over: string[] }> {
   return page.evaluate(() => {
     const player = document.getElementById('youtube-player')!;
-    const slot = player.closest('.r4-cover')!;
     const r = player.getBoundingClientRect();
+    const modal = document.querySelector('dialog:modal');
     const over = new Set<string>();
     for (let x = r.left + 1; x < r.right; x += 8) {
       for (let y = r.top + 1; y < r.bottom; y += 8) {
         const hit = document.elementFromPoint(x, y);
-        if (!hit || !slot.contains(hit)) over.add(hit ? `${hit.tagName}.${hit.getAttribute('class')}` : 'outside the window');
+        // Native modals make the background inert. Chrome can return the
+        // document root here, so also compare painted pixels in the modal tests.
+        if (modal && hit === document.documentElement) continue;
+        if (hit !== player) over.add(hit ? `${hit.tagName}.${hit.getAttribute('class')}` : 'outside the window');
       }
     }
     return { width: r.width, height: r.height, over: [...over] };
@@ -125,5 +128,66 @@ for (const viewport of SIZES) {
       await expect(page.locator('#youtube-player')).toHaveAttribute('data-probe', 'same');
       await expectClearPlayer(page, 'after Modo palco');
     });
+  });
+}
+
+test('fixture roles leave an existing guest identity and proof intact', async ({ page }) => {
+  await page.goto(FIXTURE);
+  await expect(page.locator('#youtube-player')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('cojam_uid'))).toBeNull();
+  await page.addInitScript(() => {
+    localStorage.setItem('cojam_uid', 'guest-id');
+    localStorage.setItem('cojam_token', 'guest-proof');
+  });
+  for (const role of ['host', 'owner']) {
+    await page.goto(`${FIXTURE}&as=${role}`);
+    await expect(page.locator('#youtube-player')).toBeVisible();
+    expect(await page.evaluate(() => [localStorage.cojam_uid, localStorage.cojam_token])).toEqual(['guest-id', 'guest-proof']);
+  }
+});
+
+for (const action of ['Denunciar sala', 'Compartilhar tela']) {
+  test(`short phone: ${action} keeps the player clear and controls reachable`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    if (action === 'Compartilhar tela') {
+      await page.route('**/env.js', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          body: (await response.text()) +
+            ';window.__COJAM_ENV__.features=Object.assign({},window.__COJAM_ENV__.features,{screenShare:true});',
+        });
+      });
+    }
+    await page.goto(`${FIXTURE}&as=host`);
+    await expect(page.locator('#youtube-player')).toBeVisible();
+    if (action === 'Denunciar sala') await page.getByRole('button', { name: /^Menu de/ }).click();
+    await page.getByRole('button', { name: action, exact: true }).click();
+    const modal = page.locator('dialog:modal');
+    await expect(modal).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('cojam_uid'))).toBeNull();
+    const player = page.locator('#youtube-player');
+    const box = (await player.boundingBox())!;
+    const panel = (await modal.boundingBox())!;
+    expect(panel.y).toBeGreaterThanOrEqual(box.y + box.height);
+    expect(panel.height).toBeGreaterThanOrEqual(100);
+    expect(await modal.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await expectClearPlayer(page, action);
+    await expect(player).toBeInViewport({ ratio: 1 });
+
+    // showModal makes the background inert. Compare the actual painted player
+    // with the same crop without the dialog and its backdrop.
+    const pixels = await page.screenshot({ clip: box });
+    const clear = await page.screenshot({ clip: box, style: 'dialog:modal, dialog:modal::backdrop { opacity: 0 !important; }' });
+    expect(pixels.equals(clear)).toBe(true);
+    expect(await modal.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    const cancel = modal.getByRole('button', { name: 'Cancelar' });
+    await cancel.focus();
+    await expect(cancel).toBeInViewport();
+    await expect(cancel).toBeFocused();
+    await expectClearPlayer(page, 'after scrolling the dialog');
+    if (action === 'Denunciar sala') await page.keyboard.press('Escape');
+    else await cancel.click();
+    await expect(modal).toHaveCount(0);
   });
 }

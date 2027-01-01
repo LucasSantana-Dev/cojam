@@ -10,7 +10,6 @@ import { useEffect } from 'react';
 
 const GAP_PX = 8;
 const SIDE_MIN_PX = 280;
-const BELOW_MIN_PX = 240;
 const PROP = '--r4-player-bottom';
 const PROP_RIGHT = '--r4-player-right';
 let users = 0;
@@ -23,7 +22,7 @@ function measure() {
   root.style.setProperty(PROP, bottom > 0 ? `${bottom + GAP_PX}px` : '0px');
   root.style.setProperty(PROP_RIGHT, `${Math.ceil(rect?.right ?? 0) + GAP_PX}px`);
   if (rect && bottom > 0 && window.innerWidth - rect.right >= SIDE_MIN_PX) root.dataset.playerClear = 'side';
-  else if (bottom > 0 && window.innerHeight - bottom >= BELOW_MIN_PX) root.dataset.playerClear = 'below';
+  else if (bottom > 0) root.dataset.playerClear = 'below';
   else delete root.dataset.playerClear;
 }
 
@@ -32,13 +31,15 @@ export function usePlayerBottom(active: boolean): void {
     if (!active) return;
     users += 1;
     measure();
-    window.addEventListener('scroll', measure, { passive: true });
-    window.addEventListener('resize', measure);
+    if (users === 1) {
+      window.addEventListener('scroll', measure, { passive: true });
+      window.addEventListener('resize', measure);
+    }
     return () => {
-      window.removeEventListener('scroll', measure);
-      window.removeEventListener('resize', measure);
       users -= 1;
       if (users > 0) return;
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
       const root = document.documentElement;
       root.style.removeProperty(PROP);
       root.style.removeProperty(PROP_RIGHT);
